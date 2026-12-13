@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ivennbee</title>
+<style>
+  :root{
+    --me:#0a84ff; --meText:#fff;
+    --them:#e9e9eb; --themText:#000;
+    --field:rgba(255,255,255,.55); --fieldLine:rgba(0,0,0,.12); --fieldText:#000; --hint:rgba(0,0,0,.45);
+    --icon:rgba(0,0,0,.55); --chip:rgba(255,255,255,.7);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --them:#3a3a3c; --themText:#fff; --field:rgba(0,0,0,.35); --fieldLine:rgba(255,255,255,.18);
+           --fieldText:#fff; --hint:rgba(255,255,255,.5); --icon:rgba(255,255,255,.7); --chip:rgba(60,60,60,.7) }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:transparent;font:15px/1.35 -apple-system,"SF Pro Text",system-ui,sans-serif;-webkit-user-select:text}
+  body{display:flex;flex-direction:column}
+  #log{flex:1;overflow:auto;padding:40px 16px 6px;display:flex;flex-direction:column}
+  #log::-webkit-scrollbar{width:0}
+
+  /* iMessage bubbles */
+  .m{position:relative;width:fit-content;max-width:75%;padding:7px 13px;border-radius:18px;margin-top:2px;
+     white-space:pre-wrap;word-wrap:break-word}
+  .m.new{margin-top:10px}
+  .u{align-self:flex-end;background:var(--me);color:var(--meText)}
+  .a{align-self:flex-start;background:var(--them);color:var(--themText)}
+  .e{align-self:flex-start;background:#ff3b30;color:#fff}
+  .tail.u::before,.tail.a::before,.tail.e::before{content:"";position:absolute;bottom:0;width:16px;height:16px;background:inherit}
+  .tail.u::before{right:-6px;-webkit-mask:radial-gradient(circle at 100% 0,transparent 14.5px,#000 15px)}
+  .tail.a::before,.tail.e::before{left:-6px;-webkit-mask:radial-gradient(circle at 0 0,transparent 14.5px,#000 15px)}
+  .pop{animation:pop .18s ease-out}
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+  .m img{display:block;max-width:200px;max-height:200px;border-radius:12px;margin:2px 0 4px}
+  .m .file{display:inline-block;font-size:13px;padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.22);margin:2px 0 4px}
+
+  /* copy button on hover */
+  .copy{position:absolute;top:50%;transform:translateY(-50%);border:none;background:var(--chip);color:var(--themText);
+        font-size:11px;padding:3px 7px;border-radius:8px;cursor:pointer;opacity:0;transition:.12s}
+  .a .copy{right:-50px} .u .copy{left:-50px}
+  .m:hover .copy{opacity:1}
+
+  .dots{display:flex;gap:4px;padding:11px 14px}
+  .dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.35;animation:blink 1.2s infinite}
+  .dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+  @keyframes blink{30%{opacity:.9}60%{opacity:.35}}
+  .hi{margin:auto;color:var(--hint);font-size:13px;text-align:center}
+
+  /* attachments tray */
+  #tray{display:flex;gap:6px;padding:0 12px;overflow-x:auto}
+  #tray:empty{display:none}
+  .chip{position:relative;flex:none;height:56px;min-width:56px;max-width:140px;border-radius:10px;background:var(--chip);
+        display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--fieldText);overflow:hidden;padding:0 6px;margin-top:6px}
+  .chip img{height:56px;width:56px;object-fit:cover;margin:0 -6px}
+  .chip b{position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;
+          font-size:11px;line-height:16px;text-align:center;cursor:pointer}
+
+  /* input bar */
+  form{display:flex;align-items:flex-end;gap:6px;padding:8px 12px 12px}
+  .ib{flex:none;width:32px;height:32px;border:none;border-radius:50%;background:var(--field);color:var(--icon);cursor:pointer;
+      display:flex;align-items:center;justify-content:center;border:1px solid var(--fieldLine)}
+  .ib svg{width:17px;height:17px}
+  .field{flex:1;display:flex;align-items:flex-end;border:1px solid var(--fieldLine);background:var(--field);border-radius:20px;padding:2px 2px 2px 14px}
+  textarea{flex:1;resize:none;border:none;outline:none;background:transparent;color:var(--fieldText);font:inherit;
+    height:28px;max-height:110px;padding:5px 0;line-height:18px}
+  textarea::placeholder{color:var(--hint)}
+  #send{width:28px;height:28px;border-radius:50%;border:none;background:var(--me);color:#fff;font-size:16px;font-weight:700;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.6);transition:.15s}
+  #send.on{opacity:1;transform:none}
+  body.drop #log{outline:2px dashed var(--me);outline-offset:-8px;border-radius:16px}
+</style>
+</head>
+<body>
+<div id="log"></div>
+<div id="tray"></div>
+<form id="f">
+  <button class="ib" type="button" id="attach" title="Attach photos or files">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="ib" type="button" id="shot" title="Take a screenshot">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <div class="field"><textarea id="q" rows="1" placeholder="Message" autofocus></textarea><button id="send" type="submit" aria-label="Send">↑</button></div>
+  <input type="file" id="file" multiple hidden accept="image/*,application/pdf,text/*,.md,.csv,.json,.txt,.py,.js,.ts,.html,.css">
+</form>
+<script>
+const PROVIDERS = {
+  openrouter: {url:"https://openrouter.ai/api/v1/chat/completions", model:"meta/muse-ember-1.1:free", name:"OpenRouter"},
+  gemini:     {url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-flash-latest", name:"Gemini"},
+};
+const SYS = {role:"system",content:"You are Ivennbee, a friendly personal assistant bot. Be witty, direct and concise. Reply in the language the user writes in (Telugu, English or a mix). When the user shares images, screenshots or files, look at them carefully."};
+const HI = '<p class="hi" id="hi">Hi! Ask me anything 👋<br>Attach photos, files or a screenshot with the buttons below.</p>';
+window.__IB = window.__IB || {provider:"openrouter", keys:{}};
+window.setProvider = p => { window.__IB.provider = p };
+window.setKey = (p, k) => { window.__IB.keys[p] = k };
+let msgs = [SYS], pending = [];
+const $ = id => document.getElementById(id);
+const post = (n, v) => { try { webkit.messageHandlers[n].postMessage(v) } catch {} };
+$("log").innerHTML = HI;
+
+/* ---------- bubbles ---------- */
+const side = c => c==="u" ? "u" : "a";
+function add(cls, t, atts){
+  $("hi")?.remove();
+  const log=$("log"), last=log.lastElementChild, same = last && side(last.dataset.k)===side(cls);
+  if (same) last.classList.remove("tail");
+  const d=document.createElement("div");
+  d.className="m pop tail "+cls+(same?"":" new"); d.dataset.k=cls;
+  for (const a of atts||[]) {
+    if (a.kind==="image") { const im=new Image(); im.src=a.url; d.appendChild(im) }
+    else { const s=document.createElement("span"); s.className="file"; s.textContent="📎 "+a.name; d.appendChild(s); d.appendChild(document.createElement("br")) }
+  }
+  if (t===null) { d.innerHTML='<span class="dots"><i></i><i></i><i></i></span>'; d.style.padding="0" }
+  else if (t) d.appendChild(document.createTextNode(t));
+  addCopy(d);
+  log.appendChild(d); log.scrollTop=1e9; return d;
+}
+function addCopy(d){
+  const b=document.createElement("button"); b.className="copy"; b.textContent="Copy"; b.type="button";
+  b.onclick=e=>{ e.stopPropagation(); const t=[...d.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join("");
+    navigator.clipboard?.writeText(t).catch(()=>post("copy",t)); post("copy",t); b.textContent="Copied"; setTimeout(()=>b.textContent="Copy",1200) };
+  d.appendChild(b);
+}
+function setText(d,t){ [...d.childNodes].forEach(n=>{ if(n.nodeType===3||n.classList?.contains("dots")) n.remove() });
+  d.style.padding=""; d.insertBefore(document.createTextNode(t), d.querySelector(".copy")); }
+window.newChat = () => { msgs=[SYS]; pending=[]; renderTray(); $("log").innerHTML=HI };
+
+/* ---------- attachments ---------- */
+function shrink(dataURL, max=1600){ return new Promise(res=>{ const im=new Image(); im.onload=()=>{
+  const s=Math.min(1, max/Math.max(im.width,im.height)); if(s===1 && dataURL.length<1.5e6) return res(dataURL);
+  const c=document.createElement("canvas"); c.width=Math.round(im.width*s); c.height=Math.round(im.height*s);
+  c.getContext("2d").drawImage(im,0,0,c.width,c.height); res(c.toDataURL("image/jpeg",0.85)) }; im.onerror=()=>res(dataURL); im.src=dataURL }) }
+const readAs = (f, how) => new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r[how](f) });
+
+async function addFileObj(f){
+  if (f.type.startsWith("image/")) pending.push({kind:"image", name:f.name||"image.png", url: await shrink(await readAs(f,"readAsDataURL"))});
+  else if (f.type==="application/pdf") pending.push({kind:"pdf", name:f.name, url: await readAs(f,"readAsDataURL")});
+  else pending.push({kind:"text", name:f.name, text:(await readAs(f,"readAsText")).slice(0,60000)});
+  renderTray();
+}
+window.addFile = async (dataURL, name) => { pending.push({kind:"image", name, url: await shrink(dataURL)}); renderTray(); $("q").focus() };
+function renderTray(){
+  const t=$("tray"); t.innerHTML="";
+  pending.forEach((a,i)=>{ const c=document.createElement("div"); c.className="chip";
+    c.innerHTML = a.kind==="image" ? `<img src="${a.url}">` : "📎 ";
+    if (a.kind!=="image") c.appendChild(document.createTextNode(a.name));
+    const x=document.createElement("b"); x.textContent="×"; x.onclick=()=>{ pending.splice(i,1); renderTray() }; c.appendChild(x);
+    t.appendChild(c) });
+  fit();
+}
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async e => { for (const f of e.target.files) await addFileObj(f); e.target.value="" };
+$("shot").onclick = () => post("screenshot", true);
+document.addEventListener("paste", async e => {
+  const files=[...(e.clipboardData?.files||[])]; if(!files.length) return;
+  e.preventDefault(); for (const f of files) await addFileObj(f);
+});
+["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();document.body.classList.add("drop")}));
+["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();document.body.classList.remove("drop")}));
+document.addEventListener("drop", async e => { for (const f of e.dataTransfer?.files||[]) await addFileObj(f) });
+
+/* ---------- input ---------- */
+const q=$("q");
+function fit(){ q.style.height="28px"; q.style.height=Math.min(q.scrollHeight,110)+"px"; $("send").classList.toggle("on", !!q.value.trim() || pending.length>0) }
+q.oninput=fit;
+q.onkeydown=e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); $("f").requestSubmit() } };
+
+/* ---------- send ---------- */
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  const text0=q.value.trim(); if(!text0 && !pending.length) return;
+  const P = PROVIDERS[window.__IB.provider] || PROVIDERS.openrouter, key = window.__IB.keys[window.__IB.provider];
+  if(!key){ post("needKey", window.__IB.provider); return }
+  const atts=pending; pending=[]; q.value=""; renderTray();
+  add("u", text0, atts);
+  let content;
+  if (!atts.length) content=text0;
+  else {
+    content=[]; let txt=text0 || "What's in this?";
+    for (const a of atts) if (a.kind==="text") txt += `\n\n--- ${a.name} ---\n${a.text}`;
+    content.push({type:"text", text:txt});
+    for (const a of atts) {
+      if (a.kind==="image") content.push({type:"image_url", image_url:{url:a.url}});
+      if (a.kind==="pdf") content.push({type:"file", file:{filename:a.name, file_data:a.url}});
+    }
+  }
+  msgs.push({role:"user", content});
+  const out=add("a", null); let text=""; post("busy", true);
+  try{
+    const r=await fetch(P.url, {method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+      body: JSON.stringify({model:P.model, messages:msgs, stream:true})});
+    if(!r.ok){
+      const body=(await r.text()).slice(0,300);
+      const badKey = r.status===401 || r.status===403 || /api key/i.test(body);
+      throw new Error(r.status===429 ? `${P.name} free limit reached for now. Right-click the buddy → Model to switch, or try again in a bit.` :
+                      badKey ? `${P.name} API key not working. Right-click the buddy → Set ${P.name} key.` : r.status+" "+body);
+    }
+    const rd=r.body.getReader(), dec=new TextDecoder(); let buf="";
+    while(true){ const {done,value}=await rd.read(); if(done) break; buf+=dec.decode(value,{stream:true});
+      const lines=buf.split("\n"); buf=lines.pop();
+      for(const l of lines){ if(!l.startsWith("data:")) continue; const d=l.slice(5).trim(); if(d==="[DONE]") continue;
+        try{ const c=JSON.parse(d).choices?.[0]?.delta?.content; if(c){ text+=c; setText(out,text); $("log").scrollTop=1e9 } }catch{} } }
+    if(!text) setText(out,"(no reply)");
+    msgs.push({role:"assistant", content:text});
+  }catch(err){ out.className="m tail e"; out.dataset.k="e"; setText(out, err.message); msgs.pop() }
+  finally{ post("busy", false) }
+};
+fit();
+</script>
+</body>
+</html>
