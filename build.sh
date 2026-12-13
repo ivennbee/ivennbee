@@ -23,11 +23,12 @@ cat > "$OUT/Contents/Info.plist" <<'EOF'
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Ivennbee reads and controls your browser tab when you ask it to do a task.</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
 </dict></plist>
 EOF
 
-swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos13.0" "$HERE/Sources/main.swift" -o "$OUT/Contents/MacOS/Ivennbee"
+swiftc -swift-version 5 -O -target "$(uname -m)-apple-macos13.0" "$HERE"/Sources/*.swift -o "$OUT/Contents/MacOS/Ivennbee"
 codesign --force -s - "$OUT" >/dev/null 2>&1 || true
 echo "Built: $OUT"
 

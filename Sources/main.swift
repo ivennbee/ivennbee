@@ -305,7 +305,7 @@ final class BuddyView: NSView {
 }
 
 // MARK: - App
-final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, NSWindowDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, NSWindowDelegate, WKUIDelegate {
     static var shared: AppDelegate?
     var buddyWin: NSPanel!
     var buddy: BuddyView!
@@ -441,6 +441,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             i.target = self; i.representedObject = pr.id
         }
         m.addItem(.separator())
+        let aa = m.addItem(withTitle: "Let agent act without asking", action: #selector(toggleAutoApprove), keyEquivalent: "")
+        aa.target = self; aa.state = UserDefaults.standard.bool(forKey: "autoApprove") ? .on : .off
         let li = m.addItem(withTitle: "Start at login", action: #selector(toggleLogin), keyEquivalent: "")
         li.target = self; li.state = SMAppService.mainApp.status == .enabled ? .on : .off
         m.addItem(.separator())
@@ -466,6 +468,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         web?.evaluateJavaScript("setProvider(\(jsString(id)))")
         if KeyStore.get(id).isEmpty { askKey(id, sendAfter: false) }
     }
+    // MARK: agent tools (JS awaits the reply)
+    func userContentController(_ uc: WKUserContentController, didReceive msg: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard msg.name == "tool", let b = msg.body as? [String: Any], let name = b["name"] as? String else {
+            replyHandler(["text": "error: bad tool call"], nil); return
+        }
+        let args = b["args"] as? [String: Any] ?? [:]
+        // screen tools: step out of the way so the screenshot/click hits the real app, not our windows
+        let aside: Set<String> = ["look_at_screen", "click", "type_text", "press_key", "scroll"]
+        if aside.contains(name) {
+            chat?.orderOut(nil); buddyWin.orderOut(nil); NSApp.deactivate()
+        }
+        AgentTools.after(aside.contains(name) ? 0.35 : 0) {
+            AgentTools.run(name, args) { res in
+                if aside.contains(name) { self.chat?.orderFrontRegardless(); self.buddyWin.orderFrontRegardless() }
+                replyHandler(res, nil)
+            }
+        }
+    }
+    @objc func toggleAutoApprove() {
+        let v = !UserDefaults.standard.bool(forKey: "autoApprove")
+        UserDefaults.standard.set(v, forKey: "autoApprove")
+        web?.evaluateJavaScript("window.__IB.autoApprove = \(v)")
+    }
+
     @objc func askKeyFor(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? String { askKey(id, sendAfter: false) }
     }
@@ -558,8 +585,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         cfg.userContentController.add(self, name: "busy")
         cfg.userContentController.add(self, name: "screenshot")
         cfg.userContentController.add(self, name: "copy")
+        cfg.userContentController.add(self, name: "agentDone")
+        cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "tool")
         cfg.userContentController.addUserScript(WKUserScript(
-            source: "window.__IB = {provider: \(jsString(currentProvider)), keys: {openrouter: \(jsString(KeyStore.get("openrouter"))), gemini: \(jsString(KeyStore.get("gemini")))}};",
+            source: "window.__IB = {provider: \(jsString(currentProvider)), keys: {openrouter: \(jsString(KeyStore.get("openrouter"))), gemini: \(jsString(KeyStore.get("gemini")))}, autoApprove: \(UserDefaults.standard.bool(forKey: "autoApprove"))};",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let w = WKWebView(frame: host.bounds, configuration: cfg)
         w.autoresizingMask = [.width, .height]
@@ -655,11 +684,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     func userContentController(_ uc: WKUserContentController, didReceive msg: WKScriptMessage) {
         if msg.name == "needKey" { askKey((msg.body as? String) ?? currentProvider, sendAfter: true) }
         if msg.name == "screenshot" { takeScreenshot() }
+        if msg.name == "agentDone" { showChat() }
         if msg.name == "copy", let t = msg.body as? String {
             NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string)
         }
         if msg.name == "busy", let b = msg.body as? Bool { buddy.thinking = b }
     }
+}
+
+// Test hook: `Ivennbee --tool <name> '<json args>'` runs one agent tool and prints the result.
+if let i = CommandLine.arguments.firstIndex(of: "--tool"), i + 1 < CommandLine.arguments.count {
+    let name = CommandLine.arguments[i + 1]
+    let raw = i + 2 < CommandLine.arguments.count ? CommandLine.arguments[i + 2] : "{}"
+    let args = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [String: Any] ?? [:]
+    AgentTools.run(name, args) { res in
+        print((res["text"] as? String) ?? "")
+        if let img = res["image"] as? String { print("[image data: \(img.count) chars]") }
+        exit(0)
+    }
+    RunLoop.main.run()
 }
 
 // Build hook: `Ivennbee --icon out.png photo.png` renders a 1024px app icon (photo on a blue rounded square).
