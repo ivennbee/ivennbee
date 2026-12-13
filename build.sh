@@ -23,6 +23,7 @@ cat > "$OUT/Contents/Info.plist" <<'EOF'
   <key>LSUIElement</key><true/>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Ivennbee listens when you tap the mic so you can talk instead of typing.</string>
   <key>NSAppleEventsUsageDescription</key><string>Ivennbee reads and controls your browser tab when you ask it to do a task.</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
 </dict></plist>

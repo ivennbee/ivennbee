@@ -74,6 +74,17 @@
   .approve code{display:block;margin:6px 0 8px;padding:6px 8px;border-radius:8px;background:rgba(127,127,127,.18);white-space:pre-wrap;word-break:break-all;font:12px ui-monospace,Menlo,monospace;max-height:120px;overflow:auto}
   .approve button{border:none;border-radius:9px;padding:5px 11px;margin-right:6px;font:inherit;cursor:pointer}
   .approve .yes{background:var(--me);color:#fff} .approve .all{background:rgba(127,127,127,.25);color:inherit} .approve .no{background:transparent;color:#ff453a}
+  #mic{width:28px;height:28px;border:none;border-radius:50%;background:transparent;color:var(--icon);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  #mic svg{width:18px;height:18px}
+  .field.has #mic, body.running #mic{display:none}
+  .field:not(.has) #send:not(.stop){display:none}
+  #rec{display:none;flex:1;align-items:center;gap:8px;height:28px;color:var(--fieldText);font-size:14px}
+  #rec i{width:9px;height:9px;border-radius:50%;background:#ff3b30;animation:blink 1s infinite}
+  #rec .x{margin-left:auto;border:none;background:transparent;color:var(--hint);font-size:13px;cursor:pointer}
+  body.recording #rec{display:flex} body.recording textarea, body.recording #mic{display:none}
+  body.recording #send{display:flex !important;opacity:1;transform:none}
+  .voice{display:flex;align-items:center;gap:6px}
+  .heard{display:block;font-size:13px;opacity:.85;margin-top:4px;font-style:italic}
   #send.stop{opacity:1;transform:none;background:#ff453a;font-size:11px}
   body.drop #log{outline:2px dashed var(--me);outline-offset:-8px;border-radius:16px}
 </style>
@@ -86,7 +97,10 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="ib" type="button" id="shot" title="Take a screenshot">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg></button>
-  <div class="field"><textarea id="q" rows="1" placeholder="Message" autofocus></textarea><button id="send" type="submit" aria-label="Send">↑</button></div>
+  <div class="field"><textarea id="q" rows="1" placeholder="Message" autofocus></textarea>
+    <div id="rec"><i></i><span id="recT">0:00</span><span style="color:var(--hint)">Listening… tap ↑ to send</span><button class="x" type="button" id="recX">Cancel</button></div>
+    <button id="mic" type="button" title="Talk (Telugu or English)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button id="send" type="submit" aria-label="Send">↑</button></div>
   <input type="file" id="file" multiple hidden accept="image/*,application/pdf,text/*,.md,.csv,.json,.txt,.py,.js,.ts,.html,.css">
 </form>
 <script>
@@ -95,6 +109,7 @@ const PROVIDERS = {
   gemini:     {url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-flash-latest", name:"Gemini"},
 };
 const SYS = {role:"system",content:`You are Ivennbee, a friendly personal assistant and computer agent living on the user's Mac. Be witty, direct and concise. Reply in the language the user writes in (Telugu, English or a mix). When the user shares images, screenshots or files, look at them carefully.
+Voice messages: the user may speak Telugu, English or a mix. Start your reply with one line "🎤 " + what you heard (in the script they spoke), then answer or act on it.
 
 You can DO tasks on the Mac with tools. When the user asks you to do something (open, find, search, play, fill, check, organise...), act step by step with the tools until it is done, then reply with a short summary of what you did.
 How to work well:
@@ -149,6 +164,7 @@ function add(cls, t, atts){
   d.className="m pop tail "+cls+(same?"":" new"); d.dataset.k=cls;
   for (const a of atts||[]) {
     if (a.kind==="image") { const im=new Image(); im.src=a.url; d.appendChild(im) }
+    else if (a.kind==="voice") { const v=document.createElement("span"); v.className="voice"; v.textContent=`🎤 Voice message · 0:${String(a.seconds).padStart(2,"0")}`; d.appendChild(v) }
     else { const s=document.createElement("span"); s.className="file"; s.textContent="📎 "+a.name; d.appendChild(s); d.appendChild(document.createElement("br")) }
   }
   if (t===null) { d.innerHTML='<span class="dots"><i></i><i></i><i></i></span>'; d.style.padding="0" }
@@ -202,7 +218,20 @@ document.addEventListener("drop", async e => { for (const f of e.dataTransfer?.f
 
 /* ---------- input ---------- */
 const q=$("q");
-function fit(){ q.style.height="28px"; q.style.height=Math.min(q.scrollHeight,110)+"px"; $("send").classList.toggle("on", !!q.value.trim() || pending.length>0) }
+function fit(){ q.style.height="28px"; q.style.height=Math.min(q.scrollHeight,110)+"px";
+  const has = !!q.value.trim() || pending.length>0; $("send").classList.toggle("on", has); document.querySelector(".field").classList.toggle("has", has) }
+
+/* ---------- voice ---------- */
+let recTimer=null, recStart=0, pendingVoice=null;
+async function voice(cmd){ try { return await window.webkit.messageHandlers.voice.postMessage(cmd) } catch(e){ return {error:"Voice only works inside the Ivennbee app."} } }
+function stopRecUI(){ document.body.classList.remove("recording"); clearInterval(recTimer) }
+$("mic").onclick = async () => {
+  const r = await voice("start");
+  if (r && r.error){ add("e", r.error); return }
+  document.body.classList.add("recording"); recStart=Date.now(); $("recT").textContent="0:00";
+  recTimer=setInterval(()=>{ const s=Math.floor((Date.now()-recStart)/1000); $("recT").textContent=`0:${String(s).padStart(2,"0")}`; if(s>=60) $("f").requestSubmit() },250);
+};
+$("recX").onclick = async () => { stopRecUI(); await voice("cancel") };
 q.oninput=fit;
 q.onkeydown=e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); $("f").requestSubmit() } };
 
@@ -245,17 +274,29 @@ async function callModel(P,key){
 
 /* ---------- send ---------- */
 let running=false, stopReq=false;
-function setRunning(on){ running=on; const b=$("send"); b.classList.toggle("stop",on); b.textContent=on?"■":"↑"; if(!on) fit() }
+function setRunning(on){ running=on; document.body.classList.toggle("running",on); const b=$("send"); b.classList.toggle("stop",on); b.textContent=on?"■":"↑"; if(!on) fit() }
 $("f").onsubmit = async e => {
   e.preventDefault();
   if (running){ stopReq=true; return }
-  const text0=q.value.trim(); if(!text0 && !pending.length) return;
+  if (document.body.classList.contains("recording")){
+    stopRecUI(); const r=await voice("stop");
+    if (!r || r.error || !r.data){ add("e", (r&&r.error)||"Couldn't record. Try again."); return }
+    if (r.seconds < 1){ return }
+    pendingVoice=r;
+  }
+  const text0=q.value.trim(); if(!text0 && !pending.length && !pendingVoice) return;
   const P=PROVIDERS[window.__IB.provider]||PROVIDERS.openrouter, key=window.__IB.keys[window.__IB.provider];
   if(!key){ post("needKey", window.__IB.provider); return }
   const atts=pending; pending=[]; q.value=""; renderTray();
-  add("u", text0, atts);
+  const vm=pendingVoice; pendingVoice=null;
+  const userBubble = add("u", text0, vm ? [...atts, {kind:"voice", seconds:Math.round(vm.seconds)}] : atts);
   let content;
-  if (!atts.length) content=text0;
+  if (vm) {
+    content=[{type:"text", text:(text0 ? text0+"\n\n" : "")+"(Voice message from the user.)"},
+             {type:"input_audio", input_audio:{data:vm.data, format:"wav"}}];
+    for (const a of atts) if (a.kind==="image") content.push({type:"image_url", image_url:{url:a.url}});
+    content._voice=true;
+  } else if (!atts.length) content=text0;
   else {
     content=[]; let txt=text0 || "What's in this?";
     for (const a of atts) if (a.kind==="text") txt += `\n\n--- ${a.name} ---\n${a.text}`;
@@ -277,6 +318,18 @@ $("f").onsubmit = async e => {
       try { m=await callModel(P,key) } catch(err){ out.className="m tail e"; out.dataset.k="e"; setText(out, err.message); msgs.pop(); return }
       const calls=m.tool_calls||[];
       msgs.push(Object.assign({}, m, {role:"assistant", content:m.content||""}));
+      if (m.content && vm && !vm.done){
+        vm.done=true;
+        const first=m.content.split("\n")[0];
+        if (first.startsWith("🎤")){
+          const heard=first.replace(/^🎤\s*/,"");
+          const h=document.createElement("span"); h.className="heard"; h.textContent="“"+heard+"”";
+          userBubble.insertBefore(h, userBubble.querySelector(".copy"));
+          for (const x of msgs) if (x.role==="user" && Array.isArray(x.content) && x.content._voice) x.content="(Voice message) "+heard;
+          m.content=m.content.split("\n").slice(1).join("\n").trim() || heard;
+          msgs[msgs.length-1].content=m.content;
+        }
+      }
       if (m.content) setText(out, m.content); else { out.remove(); const l=$("log").lastElementChild; if(l && l.dataset.k!=="s") l.classList.add("tail") }
       if (!calls.length){ finished=true; break }
       usedTools=true;

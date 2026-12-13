@@ -471,6 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     // MARK: agent tools (JS awaits the reply)
     func userContentController(_ uc: WKUserContentController, didReceive msg: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
+        if msg.name == "voice" { Voice.handle((msg.body as? String) ?? "cancel") { replyHandler($0, nil) }; return }
         guard msg.name == "tool", let b = msg.body as? [String: Any], let name = b["name"] as? String else {
             replyHandler(["text": "error: bad tool call"], nil); return
         }
@@ -587,6 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         cfg.userContentController.add(self, name: "copy")
         cfg.userContentController.add(self, name: "agentDone")
         cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "tool")
+        cfg.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "voice")
         cfg.userContentController.addUserScript(WKUserScript(
             source: "window.__IB = {provider: \(jsString(currentProvider)), keys: {openrouter: \(jsString(KeyStore.get("openrouter"))), gemini: \(jsString(KeyStore.get("gemini")))}, autoApprove: \(UserDefaults.standard.bool(forKey: "autoApprove"))};",
             injectionTime: .atDocumentStart, forMainFrameOnly: true))

@@ -11,6 +11,7 @@ A tiny personal AI buddy for macOS. A mascot sits on top of every app; click it 
 - **Attachments:** photos, PDFs and text files (➕ button, drag and drop, or paste with Cmd+V).
 - **Screenshot button:** drag-select any area of the screen and send it to the AI.
 - **Copy** button on every message.
+- **Voice:** tap the 🎤 in the message box and talk in Telugu, English or a mix (up to 60 s), then tap ↑. The AI listens to the audio itself and shows what it heard under your voice bubble.
 - **Two free models**, switchable from the right-click menu:
   - Muse Ember 1.1 via [OpenRouter](https://openrouter.ai/keys) (`meta/muse-ember-1.1:free`)
   - Gemini Flash via [Google AI Studio](https://aistudio.google.com/apikey) (`gemini-flash-latest`)
@@ -47,6 +48,7 @@ Needs macOS 13+ and the Xcode command line tools (`xcode-select --install`).
 
 | For | Turn on |
 | --- | --- |
+| Talking (voice) | System Settings → Privacy & Security → Microphone → Ivennbee |
 | Seeing the screen | System Settings → Privacy & Security → Screen & System Audio Recording → Ivennbee |
 | Clicking and typing | System Settings → Privacy & Security → Accessibility → Ivennbee |
 | Reading page text in Chrome | Chrome → View → Developer → Allow JavaScript from Apple Events |
@@ -62,6 +64,7 @@ Free tiers have limits (OpenRouter `:free` models: 20 requests/min and 50/day wi
 
 - `Sources/main.swift` — the app: mascot, chat window, menus, Keychain
 - `Sources/Agent.swift` — agent tools (open, read, screen, click, type, shell, AppleScript)
+- `Sources/Voice.swift` — microphone recording for voice messages
 - `Resources/chat.html` — the chat UI
 - `Resources/AppIcon.icns`, `Resources/icon1024.png` — app icon
 - `build.sh` — builds the `.app` bundle with `swiftc`
